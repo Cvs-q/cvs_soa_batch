@@ -1,0 +1,13 @@
+[project]
+name = "cvs_soa_batch"
+authors = [{ name = "Iftikhar Hussain Syed", email = "iftikhar.hussain@cvshvac.com" }]
+description = "CVS project-wise Statement of Account option for Process Statement Of Accounts"
+requires-python = ">=3.10"
+dynamic = ["version"]
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0,<17.0.0"
