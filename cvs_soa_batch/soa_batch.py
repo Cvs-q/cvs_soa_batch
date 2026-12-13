@@ -199,6 +199,7 @@ def run_batch(docname, company, as_on_date, customers, regenerate=0, orientation
 	summary = {
 		"state": "Running", "docname": docname, "company": company, "as_on_date": as_on_date,
 		"folder": folder_name(company, as_on_date), "generated": [], "skipped": [], "failed": [], "percent": 0,
+		"letter_head": letter_head_note(company),
 	}
 	try:
 		total = len(customers)
@@ -240,7 +241,7 @@ def run_batch(docname, company, as_on_date, customers, regenerate=0, orientation
 def _public_summary(s):
 	return {
 		"state": s["state"], "error": s.get("error"), "docname": s.get("docname"), "company": s["company"],
-		"as_on_date": s["as_on_date"], "folder": s["folder"], "percent": s.get("percent", 0),
+		"as_on_date": s["as_on_date"], "folder": s["folder"], "percent": s.get("percent", 0), "letter_head": s.get("letter_head"),
 		"generated": len(s["generated"]), "skipped": len(s["skipped"]), "failed": len(s["failed"]),
 		"failures": s["failed"][:50], "skipped_detail": s["skipped"][:50],
 	}
@@ -429,7 +430,20 @@ def get_letter_head(company):
 	)
 	if not name:
 		return {}
-	return frappe.db.get_value("Letter Head", name, ["content", "footer"], as_dict=True) or {}
+	lh = frappe.db.get_value("Letter Head", name, ["content", "footer"], as_dict=True) or {}
+	lh["name"] = name
+	return lh
+
+
+def letter_head_note(company):
+	"""Human-readable note on which Letter Head the PDFs will use (shown in the run summary)."""
+	lh = get_letter_head(company)
+	if not lh:
+		return _("No Letter Head found for {0} (set the Company's default Letter Head or mark one as default): PDFs have no header/footer.").format(company)
+	missing = [x for x, v in (("header", lh.get("content")), ("footer", lh.get("footer"))) if not v]
+	if missing:
+		return _("Letter Head {0} has no {1} content.").format(lh["name"], " / ".join(missing))
+	return _("Letter Head used: {0}").format(lh["name"])
 
 
 def _app_file(*parts):

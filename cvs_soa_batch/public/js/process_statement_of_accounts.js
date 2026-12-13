@@ -109,6 +109,7 @@ const cvs_soab = {
 		let html = s.state === "Failed" ? `<p class="text-danger">${frappe.utils.escape_html(s.error || "")}</p>` : "";
 		html += `<p><b>${s.generated}</b> ${__("generated")}, <b>${s.skipped}</b> ${__("skipped")}, <b>${s.failed}</b> ${__("failed")}</p>`;
 		html += list(s.failures || []) + list(s.skipped_detail || []);
+		if (s.letter_head) html += `<p class="text-muted">${frappe.utils.escape_html(s.letter_head)}</p>`;
 		html += `<p><a href="${folder}" target="_blank">${__("Open saved files folder")}</a></p>`;
 		frappe.msgprint({
 			title: __("Statements: {0}", [s.state]),
