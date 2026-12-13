@@ -16,9 +16,11 @@
 		{% if letter_head and letter_head.footer %}
 		<div class="letter-head-footer">{{ letter_head.footer }}</div>
 		{% endif %}
+		{% if page_numbers %}
 		<p class="text-center small page-number visible-pdf">
 			Page <span class="page"></span> of <span class="topage"></span>
 		</p>
+		{% endif %}
 	</div>
 
 	<div class="print-format">
@@ -70,18 +72,17 @@
 			</tbody>
 		</table>
 
-		{# One section per project #}
-		{% for sec in sections %}
-		<div class="soa-section-title">Project: {{ sec.project }}</div>
-		<table class="table table-bordered soa-wp{% if not has_pdc %} soa-nopdc{% endif %}">
+		{# Detail: one table in report order with a Project column, then the Total row (same as the report's print format) #}
+		<table class="table table-bordered soa-pw{% if not has_pdc %} soa-nopdc{% endif %}">
 			<colgroup>
-				<col class="soa-c-date"><col class="soa-c-age"><col class="soa-c-ref"><col class="soa-c-amt">
-				<col class="soa-c-amt"><col class="soa-c-lpo">
+				<col class="soa-c-date"><col class="soa-c-project"><col class="soa-c-age"><col class="soa-c-ref">
+				<col class="soa-c-amt"><col class="soa-c-amt"><col class="soa-c-lpo">
 				{% if has_pdc %}<col class="soa-c-pdcref"><col class="soa-c-amt"><col class="soa-c-amt">{% endif %}
 			</colgroup>
 			<thead>
 				<tr>
 					<th>Date</th>
+					<th>Project</th>
 					<th class="soa-nowrap" style="white-space: normal;">Age (Days)</th>
 					<th>Reference</th>
 					<th>Invoiced Amount</th>
@@ -91,9 +92,10 @@
 				</tr>
 			</thead>
 			<tbody>
-				{% for r in sec.rows %}
+				{% for r in detail_rows %}
 				<tr>
 					<td class="soa-nowrap soa-date">{{ r.date }}</td>
+					<td class="soa-tight">{{ r.project }}</td>
 					<td class="soa-nowrap">{{ r.age }}</td>
 					<td class="soa-nowrap">{{ r.voucher_no }}</td>
 					<td class="soa-nowrap" style="text-align: right">{{ r.invoiced }}</td>
@@ -107,30 +109,7 @@
 				</tr>
 				{% endfor %}
 				<tr class="cvs-footer">
-					<td></td><td></td>
-					<td style="text-align: right"><b>Project Total</b></td>
-					<td class="soa-nowrap" style="text-align: right"><b>{{ sec.inv }}</b></td>
-					<td class="soa-nowrap" style="text-align: right"><b>{{ sec.out }}</b></td>
-					<td></td>
-					{% if has_pdc %}
-					<td></td>
-					<td class="soa-nowrap" style="text-align: right"><b>{{ sec.pdc }}</b></td>
-					<td class="soa-nowrap" style="text-align: right"><b>{{ sec.rem }}</b></td>
-					{% endif %}
-				</tr>
-			</tbody>
-		</table>
-		{% endfor %}
-
-		<table class="table table-bordered soa-wp{% if not has_pdc %} soa-nopdc{% endif %}">
-			<colgroup>
-				<col class="soa-c-date"><col class="soa-c-age"><col class="soa-c-ref"><col class="soa-c-amt">
-				<col class="soa-c-amt"><col class="soa-c-lpo">
-				{% if has_pdc %}<col class="soa-c-pdcref"><col class="soa-c-amt"><col class="soa-c-amt">{% endif %}
-			</colgroup>
-			<tbody>
-				<tr class="cvs-footer">
-					<td></td><td></td>
+					<td></td><td></td><td></td>
 					<td style="text-align: right"><b>Total</b></td>
 					<td class="soa-nowrap" style="text-align: right"><b>{{ grand_rows.inv }}</b></td>
 					<td class="soa-nowrap" style="text-align: right"><b>{{ grand_rows.out }}</b></td>

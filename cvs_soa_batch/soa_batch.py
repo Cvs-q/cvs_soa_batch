@@ -20,6 +20,7 @@ import os
 import re
 import traceback
 import zipfile
+from urllib.parse import unquote as requests_unquote
 
 import frappe
 from frappe import _
@@ -276,6 +277,13 @@ def _process_customer(customer, company, as_on_date, folder, regenerate, orienta
 	from frappe.utils.pdf import get_pdf
 
 	content = get_pdf(html, {"orientation": orientation})
+	# "Page x of y" only helps on multi-page statements; a one-page statement matches the report's
+	# own print (header, table, footer and nothing else).
+	if _page_count(content) == 1:
+		content = get_pdf(
+			render_statement_html(company, as_on_date, customer, rows, columns, page_numbers=False),
+			{"orientation": orientation},
+		)
 	if existing:  # regenerate: overwrite only this company/customer/date file, in place
 		doc = frappe.get_doc("File", existing)
 		doc.save_file(content=content, overwrite=True)
@@ -289,6 +297,15 @@ def _process_customer(customer, company, as_on_date, folder, regenerate, orienta
 		}
 	).insert(ignore_permissions=True)
 	return "generated", file_name
+
+
+def _page_count(pdf_bytes):
+	try:
+		from pypdf import PdfReader
+
+		return len(PdfReader(io.BytesIO(pdf_bytes)).pages)
+	except Exception:
+		return 0
 
 
 def _drop_orphan_disk_file(file_name):
@@ -352,6 +369,7 @@ def build_context(company, as_on_date, customer, rows, columns):
 	has_pdc = any(flt(r.get("future_amount")) for r in rows)
 
 	sections = {}
+	detail_rows = []
 	for r in rows:
 		project = r.get("project") or _(NOT_SPECIFIED)
 		project_buckets.setdefault(project, [0.0] * 5)
@@ -369,8 +387,9 @@ def build_context(company, as_on_date, customer, rows, columns):
 		sec["out"] += flt(r.get("outstanding"))
 		sec["pdc"] += flt(r.get("future_amount"))
 		sec["rem"] += flt(r.get("remaining_balance"))
-		sec["rows"].append(
+		detail_rows.append(
 			{
+				"project": r.get("project") or "",
 				"date": formatdate(r.get("posting_date")) if r.get("posting_date") else "",
 				"age": r.get("age") if r.get("age") is not None else "",
 				"voucher_no": r.get("voucher_no") or "",
@@ -411,7 +430,7 @@ def build_context(company, as_on_date, customer, rows, columns):
 			"pdc": f(sum(grand_pdc) + unallocated_pdc),
 			"remaining": f(sum(grand_rem) - unallocated_pdc),
 		},
-		"sections": section_list,
+		"detail_rows": detail_rows,
 		"grand_rows": {
 			"inv": f(sum(flt(r.get("invoiced")) for r in rows)),
 			"out": f(sum(flt(r.get("outstanding")) for r in rows)),
@@ -433,6 +452,36 @@ def get_letter_head(company):
 	lh = frappe.db.get_value("Letter Head", name, ["content", "footer"], as_dict=True) or {}
 	lh["name"] = name
 	return lh
+
+
+def _inline_images(html):
+	"""Embed the letterhead's images as data: URIs read straight from disk. The PDF is built in a
+	background job, where relative /files/... URLs may not resolve over the network (the browser-posted
+	manual print has the site's base URL; a worker may not), which left empty boxes in place of the logo."""
+	if not html:
+		return html
+
+	def repl(m):
+		src = m.group(2)
+		path = re.sub(r"^https?://[^/]+", "", src).split("?")[0]
+		path = requests_unquote(path)
+		if path.startswith("/private/files/"):
+			fp = frappe.get_site_path("private", "files", path[len("/private/files/"):])
+		elif path.startswith("/files/"):
+			fp = frappe.get_site_path("public", "files", path[len("/files/"):])
+		else:
+			return m.group(0)
+		try:
+			with open(fp, "rb") as f:
+				data = base64.b64encode(f.read()).decode()
+		except OSError:
+			return m.group(0)
+		import mimetypes
+
+		mime = mimetypes.guess_type(fp)[0] or "image/png"
+		return f"{m.group(1)}data:{mime};base64,{data}"
+
+	return re.sub(r"""(<img[^>]*?\ssrc=["'])([^"']+)""", repl, html, flags=re.I)
 
 
 def letter_head_note(company):
@@ -477,9 +526,11 @@ def _print_css():
 		return "data:text/css;base64," + base64.b64encode(f.read()).decode()
 
 
-def render_statement_html(company, as_on_date, customer, rows, columns):
+def render_statement_html(company, as_on_date, customer, rows, columns, page_numbers=True):
 	ctx = build_context(company, as_on_date, customer, rows, columns)
-	ctx["letter_head"] = get_letter_head(company)
+	ctx["page_numbers"] = page_numbers
+	lh = get_letter_head(company)
+	ctx["letter_head"] = {**lh, "content": _inline_images(lh.get("content")), "footer": _inline_images(lh.get("footer"))}
 	ctx["report_css"] = _report_css()
 	ctx["print_css"] = _print_css()
 	with open(_app_file("templates", "soa_pdf.html"), encoding="utf-8") as f:
