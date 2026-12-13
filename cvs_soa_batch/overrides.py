@@ -32,6 +32,12 @@ def send_emails(document_name, from_scheduler=False, posting_date=None):
 
 def before_validate(doc, method=None):
 	"""CVS statements are generated on demand and never emailed/scheduled."""
-	if doc.report == CVS_OPTION and doc.enable_auto_email:
+	if doc.report != CVS_OPTION:
+		return
+	# The CVS statement has its own layout; a Print Format left over from another report would fail
+	# ERPNext's "must match the selected Report" check (Frappe v16).
+	if doc.meta.has_field("print_format"):
+		doc.print_format = None
+	if doc.enable_auto_email:
 		doc.enable_auto_email = 0
 		frappe.msgprint(_("Auto Email is not available for the CVS Statement of Account and was turned off."))

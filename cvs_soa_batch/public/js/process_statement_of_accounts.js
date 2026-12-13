@@ -15,6 +15,8 @@ const cvs_soab = {
 	setup(frm) {
 		const cvs = frm.doc.report === CVS_OPTION;
 		frm.set_df_property("posting_date", "label", cvs ? __("Statement Date") : __("Posting Date"));
+		frm.toggle_display("print_format", !cvs);
+		if (cvs && frm.doc.print_format) frm.set_value("print_format", "");
 		if (!cvs) return;
 		// Stock Download / Send Emails would build General Ledger or Accounts Receivable output.
 		setTimeout(() => {
@@ -117,25 +119,37 @@ const cvs_soab = {
 		if (s.state !== "Failed") cvs_soab.download(frm);
 	},
 
+	// One click: a single statement downloads as a PDF; several download as separate PDFs, one per customer.
 	download(frm) {
 		cvs_soab.check_ready(frm);
-		const url = frappe.urllib.get_full_url(
-			"/api/method/" + API + "download_batch?docname=" + encodeURIComponent(frm.doc.name)
-		);
-		$.ajax({
-			url,
-			type: "GET",
-			success() {
-				window.location = url;
-			},
-			error(xhr) {
-				let msg = __("Download failed.");
-				try {
-					const m = JSON.parse(JSON.parse(xhr.responseText)._server_messages)[0];
-					msg = JSON.parse(m).message;
-				} catch (e) {}
-				frappe.msgprint(msg);
+		frappe.call({
+			method: API + "list_batch",
+			args: { docname: frm.doc.name },
+			freeze: true,
+			callback(r) {
+				const customers = r.message || [];
+				if (!customers.length) {
+					frappe.msgprint(__("No generated statements found. Generate them first."));
+					return;
+				}
+				if (customers.length > 1) {
+					frappe.show_alert({
+						message: __("Downloading {0} PDFs. If the browser asks, allow multiple downloads.", [customers.length]),
+						indicator: "blue",
+					});
+				}
+				customers.forEach((customer, i) => setTimeout(() => cvs_soab.download_one(frm, customer), i * 800));
 			},
 		});
 	},
+
+	download_one(frm, customer) {
+		const url = frappe.urllib.get_full_url(
+			"/api/method/" + API + "download_batch?docname=" + encodeURIComponent(frm.doc.name) +
+				"&customer=" + encodeURIComponent(customer)
+		);
+		const iframe = $('<iframe style="display:none"></iframe>').attr("src", url).appendTo("body");
+		setTimeout(() => iframe.remove(), 60000);
+	},
+
 };

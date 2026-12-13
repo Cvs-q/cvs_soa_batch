@@ -110,13 +110,18 @@ def get_run_status(run_id):
 
 
 @frappe.whitelist()
-def download_batch(docname):
+def download_batch(docname, customer=None):
 	"""One click: a single PDF, or a ZIP of every available statement for the form's customers.
 	Existing (skipped) statements are included, so repeating the download returns the full batch."""
 	doc, customers = _load_cvs_doc(docname)
 	company, as_on_date = doc.company, str(getdate(doc.posting_date))
 	_check_permissions(company, customers, need_create=False)
 	folder = folder_name(company, as_on_date)
+
+	if customer:
+		if customer not in customers:
+			frappe.throw(_("Customer {0} is not in this record.").format(frappe.bold(customer)))
+		customers = [customer]
 
 	files, missing = [], []
 	for customer in customers:
@@ -150,6 +155,25 @@ def download_batch(docname):
 	frappe.local.response.filename = _safe(f"SOA_{abbr}_{as_on_date}.zip")
 	frappe.local.response.filecontent = buf.getvalue()
 	frappe.local.response.type = "download"
+
+
+@frappe.whitelist()
+def list_batch(docname):
+	"""Customers (from the form) that have a saved statement the user may read: used by the form to
+	download each statement as its own PDF."""
+	doc, customers = _load_cvs_doc(docname)
+	company, as_on_date = doc.company, str(getdate(doc.posting_date))
+	_check_permissions(company, customers, need_create=False)
+	folder = folder_name(company, as_on_date)
+	out = []
+	for customer in customers:
+		name = frappe.db.get_value(
+			"File",
+			{"folder": folder, "attached_to_doctype": "Customer", "attached_to_name": customer, "is_folder": 0},
+		)
+		if name and frappe.has_permission("File", "read", doc=name):
+			out.append(customer)
+	return out
 
 
 @frappe.whitelist()
