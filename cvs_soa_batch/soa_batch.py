@@ -223,10 +223,11 @@ def run_batch(docname, company, as_on_date, customers, regenerate=0, orientation
 				frappe.db.commit()
 			summary["percent"] = int(i * 100 / total)
 			_set_status(run_id, summary)
-			frappe.publish_progress(
-				summary["percent"], title=_("Processing statements"),
-				description=_("{0} of {1}: {2}").format(i, total, customer),
-			)
+			if i < total:  # the stock progress dialog does not close itself at 100%
+				frappe.publish_progress(
+					summary["percent"], title=_("Processing statements"),
+					description=_("{0} of {1}: {2}").format(i, total, customer),
+				)
 		summary["state"] = "Completed"
 	except Exception as e:
 		frappe.db.rollback()

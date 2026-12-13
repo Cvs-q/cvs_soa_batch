@@ -85,6 +85,7 @@ const cvs_soab = {
 			cvs_soab._done = job.run_id;
 			frappe.realtime.off("cvs_soab_complete");
 			clearInterval(cvs_soab._poll);
+			if (frappe.hide_progress) frappe.hide_progress();
 			cvs_soab.summary(frm, s);
 		};
 		frappe.realtime.on("cvs_soab_complete", finish);
